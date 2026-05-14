@@ -578,6 +578,40 @@ def api_application_detail(app_id):
         return jsonify({"error": str(exc)}), 500
 
 
+@app.get(f"{ENDPOINT_BASE_URL}/batchworker")
+def api_batchworker_running():
+    try:
+        ist = timezone(timedelta(hours=5, minutes=30))
+        now = datetime.now(ist)
+
+        if not (time(9, 0) <= now.time() <= time(15, 30)):
+            return jsonify(False)
+
+        redis_mod = importlib.import_module("redis")
+        Redis = getattr(redis_mod, "Redis")
+
+        client = Redis(
+            host=_env("REDIS_HOST", "localhost"),
+            port=int(_env("REDIS_PORT", "6379")),
+            db=int(_env("REDIS_DB", "0")),
+            password=_env("REDIS_PASSWORD", "") or None,
+            decode_responses=True,
+            socket_connect_timeout=2,
+            socket_timeout=2,
+        )
+
+        heartbeat = client.get("batchWorker")
+        if not heartbeat:
+            return jsonify(False)
+
+        hb = datetime.fromisoformat(str(heartbeat))
+        hb = hb.astimezone(ist) if hb.tzinfo else hb.replace(tzinfo=ist)
+
+        return jsonify((now - hb).total_seconds() <= 60)
+    except Exception:
+        return jsonify(False)
+
+
 @socketio.on("connect")
 def on_connect():
     rows = fetch_status_rows()
